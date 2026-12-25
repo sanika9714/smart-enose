@@ -14,6 +14,7 @@ constexpr uint16_t kMedium[] = {150, 0};
 constexpr uint16_t kAlert[] = {90, 90, 90, 0};
 constexpr uint16_t kCalDone[] = {100, 100, 400, 0};
 constexpr uint16_t kError[] = {700, 0};
+constexpr uint16_t kNewBatch[] = {40, 50, 40, 50, 40, 0};
 // Spoiled alarm: 3 beeps then a 2 s pause, repeated.
 constexpr uint16_t kAlarm[] = {200, 150, 200, 150, 200, 2000, 0};
 
@@ -25,6 +26,7 @@ const uint16_t* cuePattern(Cue c) {
     case Cue::Alert: return kAlert;
     case Cue::CalDone: return kCalDone;
     case Cue::Error: return kError;
+    case Cue::NewBatch: return kNewBatch;
   }
   return kAck;
 }

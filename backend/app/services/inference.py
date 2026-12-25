@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import numpy as np
 from sqlalchemy import select
@@ -38,15 +38,20 @@ def raw_from(obj) -> dict:
     }
 
 
-def past_for(db: Session, reading: Reading) -> tuple[dict, float] | None:
-    """The earlier reading used for the trend features: same device and fruit,
-    closest to TREND_TARGET_H before, within [TREND_MIN_H, TREND_MAX_H]."""
+def past_for(
+    db: Session, reading: Reading, batch_start: datetime | None = None
+) -> tuple[dict, float] | None:
+    """The earlier reading used for the trend features: same device, fruit and
+    batch, closest to TREND_TARGET_H before, within [TREND_MIN_H, TREND_MAX_H]."""
     t = reading.recorded_at
     target = t - timedelta(hours=TREND_TARGET_H)
+    earliest = t - timedelta(hours=TREND_MAX_H)
+    if batch_start is not None:
+        earliest = max(earliest, batch_start)
     base = select(Reading).where(
         Reading.device_id == reading.device_id,
         Reading.fruit == reading.fruit,
-        Reading.recorded_at >= t - timedelta(hours=TREND_MAX_H),
+        Reading.recorded_at >= earliest,
         Reading.recorded_at <= t - timedelta(hours=TREND_MIN_H),
     )
     # Two indexed lookups (nearest before and after the target) instead of an
@@ -88,6 +93,10 @@ def smoothed_verdict(verdicts: list[Verdict]) -> Verdict:
 def score_reading(db: Session, device: Device, reading: Reading) -> Prediction:
     s = get_settings()
     predictor = get_predictor()
+    oldest = reading.recorded_at - timedelta(seconds=s.smoothing_max_age_s)
+    batch_start = device.batch_started_at
+    if batch_start is not None and batch_start > oldest:
+        oldest = batch_start  # don't average in the previous batch of fruit
     recent = db.scalars(
         select(Reading)
         .where(
@@ -95,14 +104,14 @@ def score_reading(db: Session, device: Device, reading: Reading) -> Prediction:
             Reading.id != reading.id,
             # Only readings measured before this one (queued uploads can arrive late).
             Reading.recorded_at <= reading.recorded_at,
-            Reading.recorded_at >= reading.recorded_at - timedelta(seconds=s.smoothing_max_age_s),
+            Reading.recorded_at >= oldest,
         )
         .order_by(Reading.recorded_at.desc())
         .limit(max(0, s.smoothing_window - 1))
     ).all()
-    batch = [reading, *recent]
-    pasts = [past_for(db, r) for r in batch]
-    verdicts = predictor.predict([raw_from(r) for r in batch], circuit_for(device), pasts)
+    window = [reading, *recent]
+    pasts = [past_for(db, r, batch_start) for r in window]
+    verdicts = predictor.predict([raw_from(r) for r in window], circuit_for(device), pasts)
     final = smoothed_verdict(verdicts)
     p = final.probabilities
     prediction = Prediction(

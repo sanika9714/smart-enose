@@ -76,6 +76,7 @@ class Simulation:
         self.rows = pick_session(self.rng, self.fruit)
         self.span_h = self.rows[-1]["hours"]
         self.sim_h = 0.0
+        self.batch_pending = True  # the next reading tells the API new fruit went in
 
     def advance(self) -> None:
         self.sim_h += self.step_h
@@ -95,7 +96,9 @@ class Simulation:
             firmware_version="fake-device",
             age_s=age_s,
             client_uid=f"{self.boot_id}-{self.seq}",
+            new_batch=self.batch_pending,
         )
+        self.batch_pending = False
         return body, row
 
 

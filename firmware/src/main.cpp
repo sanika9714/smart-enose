@@ -44,6 +44,7 @@ constexpr uint32_t CAL_FAIL_RETRY_MS = 60000;
 constexpr uint32_t CAL_FAIL_FALLBACK_MS = 10000;  // with an old baseline, resume after this
 constexpr uint32_t HEARTBEAT_MS = 300000;
 constexpr uint8_t ERROR_CUE_AFTER_FAILURES = 3;
+constexpr uint32_t NEW_BATCH_BANNER_MS = 2000;
 
 using AppState = ui::Screen;  // the app states map 1:1 onto LCD screens
 
@@ -62,6 +63,12 @@ Verdict verdict;
 bool haveVerdict = false;
 uint32_t verdictAt = 0;
 bool alarmMuted = false;
+// New fruit batch (BOOT double-press): the next queued reading carries
+// new_batch=true, and verdicts for readings taken before the press are ignored.
+bool newBatchPending = false;
+uint32_t verdictFloorSeq = 0;
+uint32_t newBatchBannerUntil = 0;
+bool newBatchBanner = false;
 
 // Measurement + offline queue
 ReadingQueue<QUEUE_CAPACITY> queue;
@@ -172,7 +179,7 @@ void handleUploadResult(uint32_t now) {
 
   switch (r.status) {
     case NetStatus::Ok: {
-      const size_t removed = queue.popThrough(r.max_seq);
+      const size_t removed = queue.popThrough(r.max_seq, /*delivered=*/true);
       if (failures > 0 || authBlocked) LOGI(TAG, "server back after %u failure(s)", failures);
       failures = 0;
       holdActive = false;
@@ -182,8 +189,9 @@ void handleUploadResult(uint32_t now) {
              r.duplicates, (unsigned)queue.size());
       }
       // A batch of old backlog carries a historical verdict: only show (and
-      // alarm on) a verdict that belongs to the most recent reading.
-      if (r.includes_newest) applyVerdict(r.verdict, now);
+      // alarm on) a verdict that belongs to the most recent reading, and never
+      // one for the previous fruit after a new batch was marked.
+      if (r.includes_newest && r.max_seq >= verdictFloorSeq) applyVerdict(r.verdict, now);
       break;
     }
     case NetStatus::AuthFailed:
@@ -202,7 +210,7 @@ void handleUploadResult(uint32_t now) {
     }
     case NetStatus::Rejected: {
       // 422 etc.: the server will refuse these values every time. Drop them.
-      const size_t dropped = queue.popThrough(r.max_seq);
+      const size_t dropped = queue.popThrough(r.max_seq, /*delivered=*/false);
       LOGW(TAG, "server rejected %u reading(s); dropped", (unsigned)dropped);
       ++failures;
       backOff(now);
@@ -245,6 +253,9 @@ void measure(uint32_t now) {
   r.temperature_c = t;
   r.humidity_pct = h;
   r.baseline = baseline;
+  r.new_batch = newBatchPending;
+  if (newBatchPending) LOGI(TAG, "reading #%lu marks a new batch", (unsigned long)r.seq);
+  newBatchPending = false;
   if (queue.push(r)) {
     LOGW(TAG, "offline queue full (%u): oldest reading dropped (%lu total)", (unsigned)queue.capacity(),
          (unsigned long)queue.droppedTotal());
@@ -279,7 +290,22 @@ void upload(uint32_t now) {
   api::submit(batchBuf, n, includesNewest);
 }
 
+// New fruit went into the chamber: the server restarts smoothing / trends and
+// closes the old fruit's alerts from the next reading on.
+void markNewBatch(uint32_t now) {
+  newBatchPending = true;
+  verdictFloorSeq = nextSeq;  // ignore verdicts of readings measured before now
+  clearVerdict();             // back to "Evaluating...", stops a spoiled alarm
+  if (state == AppState::Running) sensors::resetWindow();  // next reading = new fruit only
+  newBatchBanner = true;
+  newBatchBannerUntil = now + NEW_BATCH_BANNER_MS;
+  buzzer::play(buzzer::Cue::NewBatch);
+  LOGI(TAG, "new batch marked: next reading carries new_batch=true");
+}
+
 void handleButton(uint32_t now) {
+  if (newBatchBanner && due(now, newBatchBannerUntil)) newBatchBanner = false;
+  if (bootButton.takeDoublePress()) markNewBatch(now);
   if (bootButton.takeLongPress()) {
     buzzer::play(buzzer::Cue::Ack);
     switch (state) {
@@ -384,6 +410,7 @@ void render(uint32_t now) {
   m.haveOldBaseline = baseline.valid;
   m.calQueued = calQueued;
   m.buttonHeldMs = bootButton.heldMs(now);
+  m.newBatchBanner = newBatchBanner;
 
   m.haveVerdict = haveVerdict;
   m.verdict = verdict;

@@ -31,6 +31,7 @@ class UserOut(ORM):
     name: str
     role: Role
     is_active: bool
+    is_approved: bool
     created_at: datetime
 
 
@@ -60,6 +61,29 @@ class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     role: Role | None = None
     is_active: bool | None = None
+    is_approved: bool | None = None  # approve a pending self sign-up
+
+
+class SignupIn(BaseModel):
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=8)
+
+    _pw = field_validator("password")(_password_ok)
+
+
+class SignupOut(BaseModel):
+    user: UserOut
+    # Present when the account can be used at once (SIGNUP_MODE=open); null while
+    # it waits for an admin's approval.
+    access_token: str | None = None
+    token_type: str = "bearer"
+    expires_in: int | None = None
+    pending_approval: bool
+
+
+class AuthConfigOut(BaseModel):
+    signup: Literal["open", "approval", "closed"]
 
 
 class PasswordChange(BaseModel):
@@ -101,8 +125,13 @@ class DeviceOut(ORM, DeviceBase):
     firmware_version: str | None
     is_active: bool
     last_seen_at: datetime | None
+    batch_started_at: datetime | None
     online: bool = False
     created_at: datetime
+
+
+class NewBatchIn(BaseModel):
+    fruit: Fruit | None = None  # change the device's fruit type for the new batch
 
 
 class DeviceWithKey(DeviceOut):
@@ -136,6 +165,9 @@ class ReadingIn(SensorInput):
     # Unique per device and reading (e.g. "<boot id>-<sequence>"). A retried upload
     # with the same id is ignored instead of stored twice.
     client_uid: str | None = Field(default=None, min_length=1, max_length=48)
+    # True on the first reading after new fruit was put in (e.g. a button press on
+    # the device). Same effect as POST /devices/{id}/new-batch, from this reading on.
+    new_batch: bool = False
 
 
 class BatchIn(BaseModel):

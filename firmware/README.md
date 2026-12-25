@@ -133,7 +133,7 @@ If more than one serial port is present: `pio run -t upload --upload-port /dev/c
 and timestamps lines. Typical output:
 
 ```
-[      312] I app    Smart E-Nose enose-fw/2.0.0 | reset: power-on | chip rev 3, 290 KB heap
+[      312] I app    Smart E-Nose enose-fw/2.1.0 | reset: power-on | chip rev 3, 290 KB heap
 [      315] I app    device key enk_ab12... fruit (server default)
 [      402] I nvs    baseline loaded: MQ135=812 MQ4=640 (24.1 C, 58 %)
 [      410] I wifi   connecting to "lab-wifi" (attempt 1)
@@ -182,7 +182,7 @@ baseline the device goes back to it after 10 s; without one it retries after 60 
 
 | When | Line 1 | Line 2 |
 |---|---|---|
-| Power-on | `Smart E-Nose` | `Firmware 2.0.0` |
+| Power-on | `Smart E-Nose` | `Firmware 2.1.0` |
 | Warm-up | `Warming up` | `MQ heaters  45s` |
 | Calibration prompt | `Empty chamber!` | `Calib in 12s` / `BOOT=go hold=no` |
 | Calibrating | `Calibrating` | `Clean air 12/30` |
@@ -192,7 +192,7 @@ While running, the LCD rotates every 3 s through:
 
 | Page | Example | Meaning |
 |---|---|---|
-| Verdict | `FRESH   93% REC*` / `Shelf ~6.2 days` | Server verdict, confidence, estimated shelf life. `REC` = a data-collection session is recording this device. `old` = no new verdict for 2 min. `Alarm muted` when you silenced the spoiled alarm. |
+| Verdict | `FRESH   93% REC*` / `Shelf ~6.2 days` (`Evaluating...` until the first verdict, e.g. after a new batch) | Server verdict, confidence, estimated shelf life. `REC` = a data-collection session is recording this device. `old` = no new verdict for 2 min. `Alarm muted` when you silenced the spoiled alarm. |
 | Climate | `Temp   24.3°C` / `Humid    58 %` | DHT11 values. |
 | Gas | `MQ135  934/ 812` / `MQ4    702/ 640T` | Current raw ADC / baseline. `T` = gas trigger (DO) active. |
 | Status | `WiFi -61dB  Q:37` / `Syncing backlog` | Signal strength, offline-queue length, server state (below). |
@@ -221,7 +221,8 @@ Status page, line 2:
 
 | Action | Effect |
 |---|---|
-| Short press (< 1 s) while running | Mutes the spoiled alarm; otherwise shows the next LCD page. |
+| Short press (< 1 s) while running | Mutes the spoiled alarm; otherwise shows the next LCD page. Acts ~0.6 s after release (the device first waits to see whether a second press follows). |
+| **Double press** (two short presses, the second within 0.6 s) | **New batch**: you put new fruit in. The LCD shows `New batch` / `Evaluating...` for 2 s, three quick ticks sound, the verdict resets and any spoiled alarm stops. The next reading is sent with `new_batch: true`, so the server restarts smoothing and the 24 h trend for the new fruit and closes the old fruit's spoiled/medium alerts. |
 | Short press on `Empty chamber!` | Starts calibration now. |
 | Hold 3 s | Recalibrate (during warm-up: queued until warm-up ends). On the calibration prompt/while calibrating: cancel and keep the old baseline. |
 
@@ -235,6 +236,7 @@ Status page, line 2:
 | Double chirp | The server raised an alert (other than spoiled). |
 | Short + long | Calibration saved. |
 | One long beep | New error: bad key / device disabled, 3 failed uploads in a row, or calibration failed. |
+| Three quick ticks | New batch marked (double press). |
 | Tiny tick | Button action accepted. |
 
 ## Connectivity and the offline queue
@@ -253,6 +255,12 @@ Status page, line 2:
 - **Safe retries.** Each reading has a unique `client_uid` (`<random boot id>-<sequence>`).
   If a request times out after the server stored it, the retry is recognised as a
   duplicate and not stored twice.
+- **New batch flag.** After a double press exactly one reading carries
+  `new_batch: true`. It goes through the same queue, so it survives an outage, and
+  its `client_uid` makes a retry harmless. If that reading is ever dropped
+  undelivered (queue overflow, rejected, bad key), the flag moves to the next
+  reading so the server still hears about the new fruit. Verdicts for readings
+  taken before the press are ignored.
 - **Back-off.** After two failures in a row the uploader waits 20 s, 40 s, 80 s …
   (max 2 min). Reconnecting WiFi resets the back-off so the backlog drains at once.
   401/403 drop the backlog (retrying can't succeed) and only probe once every

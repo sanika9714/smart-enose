@@ -31,6 +31,7 @@ struct Reading {
   float humidity_pct;
   Baseline baseline;
   bool gas_trigger;
+  bool new_batch;        // first reading after new fruit went in (BOOT double-press)
 };
 
 // Outcome of one upload attempt, as seen by the rest of the firmware.

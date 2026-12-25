@@ -47,3 +47,48 @@ def test_rising_gas_gives_negative_trend(sim_rows):
     trend135 = X[0, FEATURE_NAMES.index("trend_mq135_per_day")]
     assert trend135 < 0  # more gas -> lower sensor resistance ratio
     assert np.isnan(build_features(now)[0, FEATURE_NAMES.index("trend_mq135_per_day")])
+
+
+def test_new_batch_resets_smoothing_alerts_and_trend(client, admin, viewer, device, sim_rows):
+    headers = device["headers"]
+    old = payload(sim_rows["spoiled"]) | {"age_s": 20 * 3600}
+    client.post(f"{API}/ingest", json=old, headers=headers)  # a day-old reading (for trend)
+    for _ in range(4):
+        r = client.post(f"{API}/ingest", json=payload(sim_rows["spoiled"]), headers=headers)
+    assert r.json()["freshness"] == "Spoiled"
+    open_kinds = [a["kind"] for a in client.get(f"{API}/alerts", headers=admin).json()]
+    assert "spoiled" in open_kinds
+
+    # Without a new batch, one fresh reading is outvoted by the spoiled ones.
+    r = client.post(f"{API}/ingest", json=payload(sim_rows["fresh"]), headers=headers)
+    assert r.json()["freshness"] != "Fresh"
+
+    # Viewers (e.g. lab staff) may mark a new batch; old freshness alerts close.
+    out = client.post(
+        f"{API}/devices/{device['id']}/new-batch", json={"fruit": "Lemon"}, headers=viewer
+    ).json()
+    assert out["batch_started_at"] and out["fruit"] == "Lemon"
+    assert all(
+        a["kind"] not in ("spoiled", "medium")
+        for a in client.get(f"{API}/alerts", headers=admin).json()
+    )
+
+    r = client.post(f"{API}/ingest", json=payload(sim_rows["fresh"]), headers=headers)
+    assert r.json()["freshness"] == "Fresh"
+    with SessionLocal() as db:
+        latest = db.scalar(select(Reading).order_by(Reading.recorded_at.desc()).limit(1))
+        assert latest.fruit == "Lemon"
+        assert past_for(db, latest, latest.device.batch_started_at) is None
+
+
+def test_device_can_signal_new_batch(client, admin, device, sim_rows):
+    headers = device["headers"]
+    for _ in range(4):
+        client.post(f"{API}/ingest", json=payload(sim_rows["spoiled"]), headers=headers)
+    r = client.post(
+        f"{API}/ingest", json=payload(sim_rows["fresh"]) | {"new_batch": True}, headers=headers
+    )
+    assert r.json()["freshness"] == "Fresh"
+    dev = client.get(f"{API}/devices/{device['id']}", headers=admin).json()
+    assert dev["batch_started_at"] is not None
+    assert all(a["kind"] != "spoiled" for a in client.get(f"{API}/alerts", headers=admin).json())

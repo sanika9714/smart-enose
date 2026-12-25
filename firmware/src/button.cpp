@@ -18,23 +18,44 @@ void Button::tick(uint32_t now) {
   }
   if (raw != pressed_ && now - rawChangedAt_ >= DEBOUNCE_MS) {
     pressed_ = raw;
-    if (pressed_) {
+    if (pressed_) {  // press started
       pressedAt_ = now;
       longFired_ = false;
-    } else {
-      if (!longFired_ && now - pressedAt_ < SHORT_MAX_MS) shortEvt_ = true;
+      secondPress_ = pendingShort_ && now - releasedAt_ <= DOUBLE_GAP_MS;
+    } else {         // released
+      const bool isShort = !longFired_ && now - pressedAt_ < SHORT_MAX_MS;
+      if (secondPress_) {
+        if (isShort) doubleEvt_ = true;
+        pendingShort_ = false;  // a long/cancelled second press swallows the pair
+        secondPress_ = false;
+      } else if (isShort) {
+        pendingShort_ = true;
+        releasedAt_ = now;
+      }
       longFired_ = false;
     }
   }
   if (pressed_ && !longFired_ && now - pressedAt_ >= longMs_) {
     longFired_ = true;
     longEvt_ = true;
+    pendingShort_ = secondPress_ = false;
+  }
+  // No second press in time: it was a single short press.
+  if (pendingShort_ && !secondPress_ && now - releasedAt_ > DOUBLE_GAP_MS) {
+    pendingShort_ = false;
+    shortEvt_ = true;
   }
 }
 
 bool Button::takeShortPress() {
   const bool e = shortEvt_;
   shortEvt_ = false;
+  return e;
+}
+
+bool Button::takeDoublePress() {
+  const bool e = doubleEvt_;
+  doubleEvt_ = false;
   return e;
 }
 

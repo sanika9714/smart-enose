@@ -1,6 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     smoothing_max_age_s: int = 120  # ignore readings older than this when smoothing
     device_offline_after_s: int = 30
 
+    # Self sign-up: "open" (account usable at once), "approval" (an admin must
+    # approve it first) or "closed" (admins add users). Unset: open in development,
+    # approval in production. New accounts are always viewers.
+    signup_mode: Literal["open", "approval", "closed"] | None = None
+
     # Optional: create this admin at startup if no users exist.
     first_admin_email: str | None = None
     first_admin_password: str | None = None
@@ -54,6 +59,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def effective_signup_mode(self) -> str:
+        return self.signup_mode or ("approval" if self.is_production else "open")
 
 
 @lru_cache

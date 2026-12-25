@@ -33,6 +33,8 @@ services:
         sync: false         # the dashboard's URL, e.g. https://enose-dashboard.onrender.com
       - key: ACCESS_TOKEN_MINUTES
         value: "720"
+      - key: SIGNUP_MODE          # open | approval | closed (approval: admin approves sign-ups)
+        value: approval
       - key: TRUSTED_PROXY_HOPS   # Render's proxy appends the real client IP to X-Forwarded-For
         value: "1"
       - key: FIRST_ADMIN_EMAIL

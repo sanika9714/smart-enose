@@ -259,3 +259,17 @@ alembic check        # fails if models and migrations disagree (CI runs this on 
 **Viewers** can read everything, acknowledge alerts and run data-collection
 sessions. **Admins** additionally manage devices (create, edit, rotate key,
 delete) and users.
+
+## Batches of fruit
+
+`devices.batch_started_at` marks when the current fruit went in. It is set by
+`POST /api/v1/devices/{id}/new-batch` (any signed-in user) or by a reading with
+`"new_batch": true` (the device's BOOT double-press), both through
+`app.services.alerts.start_batch`. From then on:
+
+* verdict smoothing (`app.services.inference.score_reading`) ignores older readings;
+* the trend lookup (`past_for`) only considers readings from the current batch, matching
+  training, where every simulated session is one batch;
+* open `spoiled` / `medium` alerts for the device are closed, so the new fruit can raise
+  its own.
+

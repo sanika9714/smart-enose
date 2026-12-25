@@ -34,6 +34,7 @@ void fillReading(JsonDocument& doc, const Reading& r, uint32_t nowMs, uint32_t b
   doc["firmware_version"] = FIRMWARE_VERSION;
   doc["age_s"] = age;
   doc["client_uid"] = uid;  // copied into the document
+  if (r.new_batch) doc["new_batch"] = true;  // omitted (server default false) otherwise
 }
 
 Freshness parseFreshness(const char* s) {

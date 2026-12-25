@@ -20,7 +20,7 @@ def current_user(
 ) -> User:
     user_id = decode_access_token(creds.credentials) if creds else None
     user = db.get(User, user_id) if user_id else None
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or not user.is_approved:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, "Not signed in", headers={"WWW-Authenticate": "Bearer"}
         )

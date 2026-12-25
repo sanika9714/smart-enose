@@ -21,6 +21,7 @@ struct Model {
   bool haveOldBaseline = false;
   bool calQueued = false;       // long press during warm-up
   uint32_t buttonHeldMs = 0;    // >0 while BOOT is held (long-press progress)
+  bool newBatchBanner = false;  // ~2 s after a BOOT double-press
 
   // Running data
   bool haveVerdict = false;

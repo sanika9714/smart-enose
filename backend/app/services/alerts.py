@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import Alert, Device, Prediction, Reading
@@ -88,3 +88,18 @@ def raise_alerts(db: Session, device: Device, reading: Reading, prediction: Pred
         alert.reading_id = reading.id  # caller flushes the reading first
         db.add(alert)
     return bool(new)
+
+
+def start_batch(db: Session, device: Device, at, by_user_id: int | None = None) -> None:
+    """New fruit went in at ``at``: later smoothing/trends ignore older readings, and
+    open freshness alerts (about the previous fruit) are closed."""
+    device.batch_started_at = at
+    db.execute(
+        update(Alert)
+        .where(
+            Alert.device_id == device.id,
+            Alert.acknowledged_at.is_(None),
+            Alert.kind.in_(("spoiled", "medium")),
+        )
+        .values(acknowledged_at=at, acknowledged_by_id=by_user_id)
+    )

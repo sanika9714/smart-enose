@@ -3,8 +3,10 @@ from sqlalchemy import select
 
 from app.api.deps import DB, AdminUser, CurrentUser, is_online
 from app.core.security import new_device_key
+from app.db import utcnow
 from app.models import Device
-from app.schemas import DeviceCreate, DeviceOut, DeviceUpdate, DeviceWithKey
+from app.schemas import DeviceCreate, DeviceOut, DeviceUpdate, DeviceWithKey, NewBatchIn
+from app.services.alerts import start_batch
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 
@@ -64,3 +66,18 @@ def delete_device(device_id: int, db: DB, _: AdminUser):
     """Delete a device and all of its readings, predictions and alerts."""
     db.delete(_get(db, device_id))
     db.commit()
+
+
+@router.post("/{device_id}/new-batch", response_model=DeviceOut)
+def new_batch(device_id: int, body: NewBatchIn, db: DB, user: CurrentUser):
+    """Mark that new fruit went into the chamber (any signed-in user).
+
+    Verdict smoothing and the 24 h trend stop using readings of the previous batch,
+    and open freshness alerts for that batch are closed so new ones can be raised.
+    """
+    device = _get(db, device_id)
+    if body.fruit:
+        device.fruit = body.fruit
+    start_batch(db, device, utcnow(), by_user_id=user.id)
+    db.commit()
+    return device_out(device)

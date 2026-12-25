@@ -17,6 +17,7 @@ enum class Cue : uint8_t {
   Alert,        // double chirp: server raised an alert
   CalDone,      // short-long: calibration saved
   Error,        // one long low beep: new error condition
+  NewBatch,     // three quick ticks: new fruit batch marked
 };
 
 void begin();

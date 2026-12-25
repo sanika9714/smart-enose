@@ -189,6 +189,12 @@ offline" and upload them through `/ingest/batch` with their `age_s`, the way the
 firmware does after a Wi-Fi outage. Each reading carries a `client_uid`, so
 retries are never stored twice.
 
+**New fruit, new batch.** When you swap the fruit in a chamber, press *New batch*
+in the dashboard (or double-press BOOT on the device, which sends
+`"new_batch": true` with the next reading). Otherwise the first verdicts for the new
+fruit are averaged with the old fruit's readings, the trend compares it with the old
+fruit, and the old "spoiled" alert would hide a new one.
+
 ### 4. Real device
 
 Add a device on the **Devices** page, copy its key into
@@ -308,6 +314,8 @@ Auth column: **device** = `X-Device-Key` header, **user** = any signed-in user
 | --- | --- | --- | --- |
 | GET | `/health` | public | Database and model status |
 | POST | `/auth/login` | public | Email + password → JWT and user |
+| GET | `/auth/config` | public | `{"signup": "open" \| "approval" \| "closed"}` so the sign-in page knows whether to offer sign-up |
+| POST | `/auth/signup` | public | Create a **viewer** account (`SIGNUP_MODE`); open → signed in at once, approval → waits for an admin (approve on the Users page / `PATCH /users/{id} {"is_approved": true}`) |
 | GET | `/auth/me` | user | Current user |
 | POST | `/auth/change-password` | user | Change own password |
 | GET, POST | `/users` | admin | List / create users |
@@ -316,6 +324,7 @@ Auth column: **device** = `X-Device-Key` header, **user** = any signed-in user
 | POST | `/devices` | admin | Create device → key shown once |
 | PATCH, DELETE | `/devices/{id}` | admin | Edit (name, fruit, circuit, active) / delete with history |
 | POST | `/devices/{id}/rotate-key` | admin | New key; old one stops working |
+| POST | `/devices/{id}/new-batch` | any user | New fruit went in: smoothing and the 24 h trend restart, open spoiled/medium alerts close; optional `{"fruit"}` |
 | POST | `/ingest` | device | One reading (`age_s`, `client_uid` optional) → verdict, `duplicate` flag |
 | POST | `/ingest/batch` | device | 1–100 queued readings in one transaction → `{accepted, duplicates, latest}`; retry-safe |
 | POST | `/predict` | user | Score values without storing them |

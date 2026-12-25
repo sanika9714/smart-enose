@@ -101,8 +101,8 @@ void runningPage(const Model& m, Page p, char* l1, char* l2, size_t cap) {
   switch (p) {
     case PAGE_VERDICT:
       if (!m.haveVerdict) {
-        snprintf(l1, cap, "Waiting for");
-        snprintf(l2, cap, "first verdict");
+        snprintf(l1, cap, "Evaluating...");
+        snprintf(l2, cap, "Waiting verdict");
         break;
       }
       snprintf(l1, cap, "%-7s%3d%%%s", freshnessName(m.verdict.freshness),
@@ -154,6 +154,11 @@ void render(const Model& m) {
     for (uint32_t i = 0; i < display::COLS; ++i) l2[i] = i < bars ? '#' : '.';
     l2[display::COLS] = '\0';
     display::show(l1, l2);
+    return;
+  }
+
+  if (m.newBatchBanner) {
+    display::show("New batch", "Evaluating...");
     return;
   }
 

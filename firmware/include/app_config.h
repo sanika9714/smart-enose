@@ -20,7 +20,7 @@
 
 #include <stdint.h>
 
-#define FIRMWARE_SEMVER "2.0.0"
+#define FIRMWARE_SEMVER "2.1.0"
 #define FIRMWARE_VERSION "enose-fw/" FIRMWARE_SEMVER  // sent with every reading
 
 // ---------------------------------------------------------------------------

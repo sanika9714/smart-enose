@@ -11,7 +11,7 @@ from app.ml.features import SensorCircuit
 from app.ml.predictor import ADVICE, ModelNotAvailable, Predictor, get_predictor
 from app.models import CollectionSession, Device, Reading
 from app.schemas import BatchIn, BatchOut, IngestOut, PredictIn, ReadingIn, VerdictOut
-from app.services.alerts import raise_alerts
+from app.services.alerts import raise_alerts, start_batch
 from app.services.inference import circuit_for, raw_from, score_reading
 
 router = APIRouter(tags=["ingest"])
@@ -62,12 +62,16 @@ def store_reading(
         device_id=device.id,
         recorded_at=recorded_at,
         fruit=body.fruit or device.fruit,
-        **body.model_dump(exclude={"fruit", "firmware_version", "age_s"}),
+        **body.model_dump(exclude={"fruit", "firmware_version", "age_s", "new_batch"}),
         session_id=session.id if session else None,
         label=session.label if session else None,
         mq135_ppm=0.0,
         mq4_ppm=0.0,
     )
+    if body.new_batch and (
+        device.batch_started_at is None or recorded_at > device.batch_started_at
+    ):
+        start_batch(db, device, recorded_at)
     ppm = predictor.ppm(raw_from(reading), circuit_for(device))
     reading.mq135_ppm = round(ppm["mq135_ppm"], 2)
     reading.mq4_ppm = round(ppm["mq4_ppm"], 2)
