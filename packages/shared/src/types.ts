@@ -51,6 +51,8 @@ export interface Device extends DeviceBase {
   firmware_version: string | null;
   is_active: boolean;
   last_seen_at: string | null;
+  /** When the current fruit batch went in; readings before it don't count toward the verdict. */
+  batch_started_at: string | null;
   online: boolean;
   created_at: string;
 }

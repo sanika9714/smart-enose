@@ -1,6 +1,7 @@
 import { type Latest, days, num, pct, shelfRange, timeAgo, ppm } from '@enose/shared';
-import { Cpu, MapPin } from 'lucide-react';
+import { Cpu, MapPin, RefreshCcw } from 'lucide-react';
 import { Link } from 'react-router';
+import { NewBatchButton } from './NewBatch';
 import { Banner, Empty, FreshnessBadge, Metric, OnlineBadge, ProbabilityBar } from './ui';
 
 /** One device's latest verdict. Used on Overview and Live monitor. */
@@ -21,6 +22,11 @@ export function DeviceCard({ latest }: { latest: Latest }) {
             {device.location && (
               <span className="row" style={{ gap: 4 }}>
                 <MapPin size={13} /> {device.location}
+              </span>
+            )}
+            {device.batch_started_at && (
+              <span className="row" style={{ gap: 4 }}>
+                <RefreshCcw size={13} /> Batch since {timeAgo(device.batch_started_at)}
               </span>
             )}
           </div>
@@ -66,6 +72,9 @@ export function DeviceCard({ latest }: { latest: Latest }) {
           </div>
         </>
       )}
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <NewBatchButton device={device} />
+      </div>
     </section>
   );
 }

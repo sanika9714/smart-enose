@@ -17,6 +17,7 @@ import { Activity, CircleDot } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ClimateChart, GasChart } from '../components/charts';
+import { NewBatchButton } from '../components/NewBatch';
 import {
   Banner,
   Card,
@@ -115,12 +116,16 @@ function DeviceLive({ deviceId }: { deviceId: number }) {
               <span className="muted">
                 Last reading {timeAgo(reading?.recorded_at)} · {device.fruit}
                 {device.location ? ` · ${device.location}` : ''}
+                {device.batch_started_at ? ` · batch since ${timeAgo(device.batch_started_at)}` : ''}
               </span>
               {reading?.session_id && (
                 <span className="badge" style={{ color: palette.spoiled, background: palette.spoiledSoft }}>
                   <CircleDot size={12} /> Recording as {reading.label}
                 </span>
               )}
+              <span style={{ marginLeft: 'auto' }}>
+                <NewBatchButton device={device} />
+              </span>
             </div>
 
             {!reading ? (

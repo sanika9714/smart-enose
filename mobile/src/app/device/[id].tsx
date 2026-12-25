@@ -33,6 +33,7 @@ import {
   Screen,
   Text,
 } from '../../components/ui';
+import { NewBatch } from '../../components/NewBatch';
 import { api } from '../../lib/api';
 import { useTheme } from '../../lib/theme';
 
@@ -61,6 +62,7 @@ export default function DeviceLive() {
                 <OnlineBadge online={device.online} />
                 <Text variant="muted">Last reading {timeAgo(reading?.recorded_at)}</Text>
               </Row>
+              {device.batch_started_at ? <Text variant="small">Batch since {timeAgo(device.batch_started_at)} · {device.fruit}</Text> : null}
               {reading?.session_id ? <Banner>Recording as {reading.label} for retraining.</Banner> : null}
 
               {!reading ? (
@@ -97,6 +99,8 @@ export default function DeviceLive() {
                   <Metric label="Humidity" value={num(reading.humidity_pct, 0)} unit="%" />
                 </Metrics>
               )}
+
+              <NewBatch device={device} />
 
               {items.length > 1 && (
                 <Card>

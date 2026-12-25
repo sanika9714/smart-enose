@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Cpu, KeyRound, Pencil, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Banner, Button, Card, Dialog, Empty, Field, FormError, OnlineBadge, PageHeader, QueryView, useToast } from '../components/ui';
+import { NewBatchButton } from '../components/NewBatch';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -70,7 +71,7 @@ export function Devices() {
                     <th>Last seen</th>
                     <th>Firmware</th>
                     <th>Key</th>
-                    {isAdmin && <th className="num">Actions</th>}
+                    <th className="num">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -81,13 +82,18 @@ export function Devices() {
                         {d.location && <div className="muted">{d.location}</div>}
                       </td>
                       <td>{d.is_active ? <OnlineBadge online={d.online} /> : <span className="muted">Disabled</span>}</td>
-                      <td>{d.fruit}</td>
+                      <td>
+                        {d.fruit}
+                        {d.batch_started_at && <div className="muted">Batch since {timeAgo(d.batch_started_at)}</div>}
+                      </td>
                       <td>{timeAgo(d.last_seen_at)}</td>
                       <td className="mono">{d.firmware_version ?? '—'}</td>
                       <td className="mono">{d.api_key_prefix}…</td>
-                      {isAdmin && (
-                        <td className="num">
-                          <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                      <td className="num">
+                        <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                          {d.is_active && <NewBatchButton device={d} />}
+                          {isAdmin && (
+                          <>
                             <Button size="sm" variant="ghost" onClick={() => setEditing(d)} title="Edit">
                               <Pencil size={14} />
                               <span className="sr-only">Edit {d.name}</span>
@@ -100,9 +106,10 @@ export function Devices() {
                               <Trash2 size={14} />
                               <span className="sr-only">Delete {d.name}</span>
                             </Button>
-                          </div>
-                        </td>
-                      )}
+                          </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

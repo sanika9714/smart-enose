@@ -30,6 +30,7 @@ export function DeviceCard({ latest }: { latest: Latest }) {
                 </>
               ) : null}
             </Row>
+            {device.batch_started_at ? <Text variant="small">Batch since {timeAgo(device.batch_started_at)}</Text> : null}
           </View>
           <OnlineBadge online={device.online} />
           <ChevronRight size={18} color={c.textFaint} />

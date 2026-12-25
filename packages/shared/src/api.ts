@@ -6,6 +6,7 @@ import type {
   DeviceCreate,
   DeviceUpdate,
   DeviceWithKey,
+  Fruit,
   Health,
   Latest,
   ModelCard,
@@ -120,6 +121,8 @@ export function createApi(opts: ApiOptions) {
     updateDevice: (id: number, body: DeviceUpdate) => patch<Device>(`/devices/${id}`, body),
     rotateKey: (id: number) => post<DeviceWithKey>(`/devices/${id}/rotate-key`),
     deleteDevice: (id: number) => del(`/devices/${id}`),
+    /** New fruit went into the chamber: restarts smoothing and closes freshness alerts. Any signed-in user. */
+    newBatch: (id: number, fruit?: Fruit) => post<Device>(`/devices/${id}/new-batch`, fruit ? { fruit } : {}),
 
     overview: () => get<Overview>('/overview'),
     latest: (device_id?: number) => get<Latest[]>('/readings/latest', { device_id }),
