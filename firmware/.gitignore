@@ -1,5 +1,6 @@
 # Real secrets (WiFi password, device key) — never commit. Copy config.example.h instead.
 include/config.h
+arduino/SmartENose/config.h
 
 # PlatformIO build output and downloaded libraries
 .pio/

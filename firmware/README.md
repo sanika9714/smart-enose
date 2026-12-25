@@ -127,6 +127,21 @@ If more than one serial port is present: `pio run -t upload --upload-port /dev/c
 2. *File → Open Folder…* and open the `firmware/` folder (the one with `platformio.ini`).
 3. Use the PlatformIO toolbar at the bottom: ✓ **Build**, → **Upload**, 🔌 **Serial Monitor**.
 
+### Arduino IDE (single file)
+
+[`arduino/SmartENose/SmartENose.ino`](arduino/SmartENose/SmartENose.ino) is the
+whole firmware in one sketch, for the Arduino IDE.
+
+1. *Boards Manager*: install **esp32** by Espressif, then pick **ESP32 Dev Module**.
+2. *Library Manager*: install **ArduinoJson** (7.x), **LiquidCrystal I2C**,
+   **DHT sensor library** and **Adafruit Unified Sensor**.
+3. In `arduino/SmartENose/`, copy `config.example.h` to `config.h` and fill it in
+   as in [step 2](#2-configure-configh). `config.h` is git-ignored.
+4. Open `SmartENose.ino`, then **Upload**. Serial monitor at 115200 baud.
+
+The sketch is generated: don't edit it. Change `include/` and `src/`, then run
+`python3 tools/make_ino.py` from `firmware/`. CI fails if the sketch is out of date.
+
 ## 4. Serial monitor
 
 115200 baud. The monitor decodes crash backtraces (`esp32_exception_decoder`)

@@ -163,3 +163,9 @@ jobs:
         run: cp include/config.example.h include/config.h
       - name: Build
         run: pio run
+      - name: Arduino sketch is up to date
+        run: python3 tools/make_ino.py && git diff --exit-code -- arduino/
+      - name: Build the Arduino sketch
+        run: |
+          cp include/config.example.h arduino/SmartENose/config.h
+          PLATFORMIO_SRC_DIR=arduino/SmartENose pio run
