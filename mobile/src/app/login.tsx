@@ -1,6 +1,7 @@
 import { font, radius, space } from '@enose/shared';
 import { Citrus } from 'lucide-react-native';
 import { useState } from 'react';
+import { router } from 'expo-router';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Field, FormError, Input, Text } from '../components/ui';
@@ -40,7 +41,7 @@ export default function Login() {
             <View style={{ gap: space[1] }}>
               <Text variant="title">Smart E-Nose</Text>
               <Text variant="muted" style={{ fontSize: font.size.lg }}>
-                Sign in with the account your administrator created for you.
+                Sign in to monitor your devices.
               </Text>
             </View>
           </View>
@@ -57,6 +58,7 @@ export default function Login() {
               <Input value={server} onChangeText={setServer} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
             </Field>
             <Button title="Sign in" variant="primary" onPress={submit} loading={busy} disabled={!email || !password || !server} />
+            <Button title="Create an account" variant="ghost" onPress={() => router.push({ pathname: '/signup', params: { server } })} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

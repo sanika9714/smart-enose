@@ -14,7 +14,7 @@ export function Users() {
   const [adding, setAdding] = useState(false);
 
   const update = useMutation({
-    mutationFn: ({ id, ...body }: { id: number; role?: Role; is_active?: boolean }) => api.updateUser(id, body),
+    mutationFn: ({ id, ...body }: { id: number; role?: Role; is_active?: boolean; is_approved?: boolean }) => api.updateUser(id, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.users }),
     onError: (e) => toast(errorMessage(e), 'error'),
   });
@@ -67,6 +67,16 @@ export function Users() {
                           </select>
                         </td>
                         <td>
+                          {!u.is_approved ? (
+                            <div className="row" style={{ gap: 8 }}>
+                              <span className="badge" style={{ color: 'var(--c-medium)', background: 'var(--c-medium-soft)' }}>
+                                Pending approval
+                              </span>
+                              <Button size="sm" variant="primary" onClick={() => update.mutate({ id: u.id, is_approved: true })}>
+                                Approve
+                              </Button>
+                            </div>
+                          ) : (
                           <label className="row" style={{ gap: 8 }}>
                             <input
                               type="checkbox"
@@ -76,6 +86,7 @@ export function Users() {
                             />
                             {u.is_active ? 'Active' : 'Disabled'}
                           </label>
+                          )}
                         </td>
                         <td className="muted">{formatDate(u.created_at)}</td>
                       </tr>

@@ -1,7 +1,10 @@
+import { keys } from '@enose/shared';
+import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { Logo } from '../components/Logo';
 import { Button, Field, FormError } from '../components/ui';
+import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
 export function Login() {
@@ -12,6 +15,7 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+  const config = useQuery({ queryKey: keys.authConfig, queryFn: api.authConfig, staleTime: 5 * 60_000 });
 
   if (user) return <Navigate to={from} replace />;
 
@@ -35,7 +39,7 @@ export function Login() {
         <Logo />
         <h1>Sign in</h1>
         <p className="muted" style={{ marginTop: 4 }}>
-          Use the account your administrator created for you.
+          Sign in to monitor your devices.
         </p>
         <form className="stack" style={{ marginTop: 24, gap: 16 }} onSubmit={submit}>
           <FormError error={error} />
@@ -49,6 +53,11 @@ export function Login() {
             Sign in
           </Button>
         </form>
+        {config.data && config.data.signup !== 'closed' && (
+          <p className="muted" style={{ marginTop: 16, fontSize: 13 }}>
+            No account yet? <Link to="/signup">Create one</Link>
+          </p>
+        )}
       </div>
     </div>
   );

@@ -8,6 +8,8 @@ interface AuthState {
   loading: boolean;
   isAdmin: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Resolves to true when the account waits for an admin's approval. */
+  signUp: (email: string, name: string, password: string) => Promise<boolean>;
   signOut: () => void;
 }
 
@@ -43,6 +45,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
+  const signUp = useCallback(
+    async (email: string, name: string, password: string) => {
+      const res = await api.signup({ email, name, password });
+      if (!res.access_token) return true;
+      tokenStore.set(res.access_token);
+      qc.setQueryData(keys.me, res.user);
+      setToken(res.access_token);
+      return false;
+    },
+    [qc],
+  );
+
   const user = token ? (me.data ?? null) : null;
   return (
     <AuthContext.Provider
@@ -51,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading: !!token && me.isPending,
         isAdmin: user?.role === 'admin',
         signIn,
+        signUp,
         signOut,
       }}
     >

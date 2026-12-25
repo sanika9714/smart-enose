@@ -1,5 +1,8 @@
 import type {
   Alert,
+  AuthConfig,
+  SignupIn,
+  SignupResult,
   AlertState,
   CollectionSession,
   Device,
@@ -108,6 +111,8 @@ export function createApi(opts: ApiOptions) {
 
     login: (email: string, password: string) => post<Token>('/auth/login', { email, password }),
     me: () => get<User>('/auth/me'),
+    authConfig: () => get<AuthConfig>('/auth/config'),
+    signup: (body: SignupIn) => post<SignupResult>('/auth/signup', body),
     changePassword: (current_password: string, new_password: string) =>
       post<void>('/auth/change-password', { current_password, new_password }),
 
@@ -163,6 +168,7 @@ export type Api = ReturnType<typeof createApi>;
 export const keys = {
   health: ['health'] as const,
   me: ['me'] as const,
+  authConfig: ['auth-config'] as const,
   overview: ['overview'] as const,
   latest: (id?: number) => ['latest', id ?? 'all'] as const,
   readings: (f: ReadingFilters) => ['readings', f] as const,

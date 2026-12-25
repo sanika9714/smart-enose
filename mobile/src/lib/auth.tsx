@@ -8,6 +8,8 @@ interface AuthState {
   user: User | null;
   isAdmin: boolean;
   signIn: (server: string, email: string, password: string) => Promise<void>;
+  /** Resolves to true when the account waits for an admin's approval. */
+  signUp: (server: string, email: string, name: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -46,6 +48,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
+  const signUp = useCallback(
+    async (server: string, email: string, name: string, password: string) => {
+      await session.setServer(server);
+      const res = await api.signup({ email, name, password });
+      if (!res.access_token) return true;
+      await session.setToken(res.access_token);
+      qc.setQueryData(keys.me, res.user);
+      setToken(res.access_token);
+      return false;
+    },
+    [qc],
+  );
+
   // A token we can't verify because the server is unreachable still counts as signed in,
   // so the app opens offline and shows connection errors instead of the sign-in screen.
   const user = token ? (me.data ?? null) : null;
@@ -59,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: user ?? (offlineButSignedIn ? OFFLINE_USER : null),
         isAdmin: user?.role === 'admin',
         signIn,
+        signUp,
         signOut,
       }}
     >
@@ -73,6 +89,7 @@ const OFFLINE_USER: User = {
   name: 'Offline',
   role: 'viewer',
   is_active: true,
+  is_approved: true,
   created_at: '',
 };
 

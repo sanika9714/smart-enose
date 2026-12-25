@@ -13,6 +13,8 @@ export interface User {
   name: string;
   role: Role;
   is_active: boolean;
+  /** False for a self sign-up waiting for an admin. */
+  is_approved: boolean;
   created_at: string;
 }
 
@@ -34,6 +36,28 @@ export interface UserUpdate {
   name?: string;
   role?: Role;
   is_active?: boolean;
+  is_approved?: boolean;
+}
+
+export type SignupMode = 'open' | 'approval' | 'closed';
+
+export interface AuthConfig {
+  signup: SignupMode;
+}
+
+export interface SignupIn {
+  email: string;
+  name: string;
+  password: string;
+}
+
+/** Open mode returns a token; approval mode returns pending_approval and no token. */
+export interface SignupResult {
+  user: User;
+  access_token: string | null;
+  token_type: string;
+  expires_in: number | null;
+  pending_approval: boolean;
 }
 
 export interface DeviceBase {

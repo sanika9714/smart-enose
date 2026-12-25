@@ -10,6 +10,7 @@ import { Landing } from './pages/Landing';
 import { Login } from './pages/Login';
 import { Overview } from './pages/Overview';
 import { Settings } from './pages/Settings';
+import { Signup } from './pages/Signup';
 import { Users } from './pages/Users';
 
 // Pages with charts load on demand, so sign-in and Overview stay light.
@@ -50,6 +51,7 @@ function NotFound() {
 const router = createBrowserRouter([
   { path: '/', element: <Landing /> },
   { path: '/login', element: <Login /> },
+  { path: '/signup', element: <Signup /> },
   {
     path: '/app',
     element: (
