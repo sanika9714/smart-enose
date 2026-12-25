@@ -57,6 +57,9 @@ SOURCES = [
 LOCAL_INCLUDE = re.compile(r'^\s*#include\s+"([^"]+)"\s*$')
 SYSTEM_INCLUDE = re.compile(r"^\s*#include\s+<([^>]+)>\s*$")
 PRAGMA_ONCE = re.compile(r"^\s*#pragma\s+once\s*$")
+# A one-line function definition at column 0: "int f(int a) {".
+FUNCTION_DEF = re.compile(r"^([A-Za-z_][^;{}=]*\))\s*(const\s*)?\{\s*$")
+NOT_A_FUNCTION = re.compile(r"^(namespace|struct|class|enum|union|if|for|while|switch|return)\b")
 
 HEADER_NOTE = """\
 // =============================================================================
@@ -106,6 +109,30 @@ def body(path: Path, module: str | None, system: list[str]) -> str:
     return text
 
 
+def declare_functions(text: str) -> str:
+    """Declare each free function right before its definition.
+
+    The Arduino IDE (and PlatformIO's .ino step) adds a declaration at the top
+    of the sketch for every function that has none. At the top, the types those
+    functions use don't exist yet, and functions inside a namespace get declared
+    outside it, so the build breaks. With a declaration already in place, no
+    declaration is generated.
+    """
+    out: list[str] = []
+    for line in text.split("\n"):
+        m = FUNCTION_DEF.match(line)
+        prev = next((x for x in reversed(out) if x.strip()), "")
+        if (
+            m
+            and not NOT_A_FUNCTION.match(line)
+            and "::" not in m.group(1).split("(")[0]  # Class::method: declared in its class
+            and not prev.startswith("template")
+        ):
+            out.append(m.group(1) + (" " + m.group(2).strip() if m.group(2) else "") + ";")
+        out.append(line)
+    return "\n".join(out)
+
+
 def main() -> None:
     check_known(HEADERS, INCLUDE, "*.h")
     check_known(SOURCES, SRC, "*.cpp")
@@ -120,7 +147,8 @@ def main() -> None:
     system.sort(key=lambda s: (s != "Arduino.h", 0))
     includes = "\n".join(f"#include <{s}>" for s in system)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(HEADER_NOTE + "\n" + includes + "\n\n" + "\n\n".join(parts) + "\n")
+    code = declare_functions("\n\n".join(parts))
+    OUT.write_text(HEADER_NOTE + "\n" + includes + "\n\n" + code + "\n")
     shutil.copyfile(INCLUDE / "config.example.h", OUT_DIR / "config.example.h")
     print(f"wrote {OUT.relative_to(ROOT.parent)} ({OUT.read_text().count(chr(10))} lines)")
 

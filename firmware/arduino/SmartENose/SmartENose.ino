@@ -289,13 +289,16 @@ constexpr uint8_t LCD_I2C_ADDR = 0x27;
 // Compile-time checks
 // ---------------------------------------------------------------------------
 namespace cfgcheck {
+constexpr bool startsWith(const char* s, const char* p);
 constexpr bool startsWith(const char* s, const char* p) {
   return *p == '\0' ? true : (*s == *p && startsWith(s + 1, p + 1));
 }
+constexpr bool endsWithSlash(const char* s);
 constexpr bool endsWithSlash(const char* s) {
   return *s == '\0' ? false : (s[1] == '\0' ? *s == '/' : endsWithSlash(s + 1));
 }
 constexpr bool isEmpty(const char* s) { return *s == '\0'; }
+constexpr bool strEq(const char* a, const char* b);
 constexpr bool strEq(const char* a, const char* b) {
   return *a != *b ? false : (*a == '\0' ? true : strEq(a + 1, b + 1));
 }
@@ -700,6 +703,7 @@ void nextPage();  // manual page advance (short press when no alarm)
 }  // namespace ui
 
 // ---- src/types.cpp ----
+const char* freshnessName(Freshness f);
 const char* freshnessName(Freshness f) {
   switch (f) {
     case Freshness::Fresh: return "FRESH";
@@ -709,6 +713,7 @@ const char* freshnessName(Freshness f) {
   }
 }
 
+const char* netStatusName(NetStatus s);
 const char* netStatusName(NetStatus s) {
   switch (s) {
     case NetStatus::Idle: return "idle";
@@ -747,12 +752,14 @@ uint32_t lastDhtOkAt = 0;
 bool haveDht = false;
 uint8_t dhtFailStreak = 0;
 
+uint16_t readOversampled(uint8_t pin);
 uint16_t readOversampled(uint8_t pin) {
   uint32_t acc = 0;
   for (int i = 0; i < ADC_OVERSAMPLE; ++i) acc += analogRead(pin);
   return static_cast<uint16_t>((acc + ADC_OVERSAMPLE / 2) / ADC_OVERSAMPLE);
 }
 
+void readDht(uint32_t now);
 void readDht(uint32_t now) {
   // force=true: we do our own rate limiting; the library would otherwise cache.
   const float t = dht.readTemperature(false, true);
@@ -774,6 +781,7 @@ void readDht(uint32_t now) {
 
 }  // namespace
 
+void begin();
 void begin() {
   analogReadResolution(12);
   analogSetPinAttenuation(pins::MQ135_ADC, ADC_11db);
@@ -787,6 +795,7 @@ void begin() {
   nextDhtAt = now + DHT_MIN_INTERVAL_MS;  // DHT11 needs ~1 s after power-up
 }
 
+void tick(uint32_t now);
 void tick(uint32_t now) {
   if (static_cast<int32_t>(now - nextSampleAt) >= 0) {
     nextSampleAt = now + SAMPLE_PERIOD_MS;
@@ -804,6 +813,7 @@ void tick(uint32_t now) {
   }
 }
 
+bool takeWindow(Window& out);
 bool takeWindow(Window& out) {
   if (nSamples == 0) return false;
   out.mq135_adc = static_cast<uint16_t>((sum135 + nSamples / 2) / nSamples);
@@ -814,6 +824,7 @@ bool takeWindow(Window& out) {
   return true;
 }
 
+void resetWindow();
 void resetWindow() {
   sum135 = sum4 = 0;
   nSamples = 0;
@@ -826,6 +837,7 @@ bool gasTriggerNow() { return triggerNow; }
 
 bool dhtHealthy() { return haveDht && millis() - lastDhtOkAt < DHT_STALE_MS; }
 
+bool climate(float& temperature_c, float& humidity_pct);
 bool climate(float& temperature_c, float& humidity_pct) {
   if (!dhtHealthy()) return false;
   temperature_c = lastT;
@@ -918,6 +930,7 @@ constexpr uint16_t kNewBatch[] = {40, 50, 40, 50, 40, 0};
 // Spoiled alarm: 3 beeps then a 2 s pause, repeated.
 constexpr uint16_t kAlarm[] = {200, 150, 200, 150, 200, 2000, 0};
 
+const uint16_t* cuePattern(Cue c);
 const uint16_t* cuePattern(Cue c) {
   switch (c) {
     case Cue::Startup: return kStartup;
@@ -939,6 +952,7 @@ bool alarmWanted = false;
 
 void output(bool on) { digitalWrite(pins::BUZZER, on ? HIGH : LOW); }
 
+void startPattern(const uint16_t* p, bool isAlarm, uint32_t now);
 void startPattern(const uint16_t* p, bool isAlarm, uint32_t now) {
   pattern = p;
   playingAlarm = isAlarm;
@@ -947,6 +961,7 @@ void startPattern(const uint16_t* p, bool isAlarm, uint32_t now) {
   output(true);
 }
 
+void stopPattern();
 void stopPattern() {
   pattern = nullptr;
   playingAlarm = false;
@@ -955,6 +970,7 @@ void stopPattern() {
 
 }  // namespace
 
+void begin();
 void begin() {
   pinMode(pins::BUZZER, OUTPUT);
   output(false);
@@ -962,6 +978,7 @@ void begin() {
 
 void play(Cue cue) { startPattern(cuePattern(cue), false, millis()); }
 
+void setAlarm(bool on);
 void setAlarm(bool on) {
   if (on == alarmWanted) return;
   alarmWanted = on;
@@ -971,6 +988,7 @@ void setAlarm(bool on) {
 
 bool alarmOn() { return alarmWanted; }
 
+void tick(uint32_t now);
 void tick(uint32_t now) {
   if (pattern == nullptr) {
     if (alarmWanted) startPattern(kAlarm, true, now);
@@ -1001,6 +1019,7 @@ LiquidCrystal_I2C lcd(LCD_I2C_ADDR, COLS, 2);
 bool lcdPresent = false;
 char shown[2][COLS + 1] = {{0}, {0}};
 
+void fit(const char* in, char out[COLS + 1]);
 void fit(const char* in, char out[COLS + 1]) {
   int i = 0;
   for (; in && in[i] && i < COLS; ++i) out[i] = in[i];
@@ -1010,6 +1029,7 @@ void fit(const char* in, char out[COLS + 1]) {
 
 }  // namespace
 
+bool begin();
 bool begin() {
   Wire.begin(pins::I2C_SDA, pins::I2C_SCL);
   Wire.setClock(100000);
@@ -1030,6 +1050,7 @@ bool begin() {
 
 bool present() { return lcdPresent; }
 
+void show(const char* line1, const char* line2);
 void show(const char* line1, const char* line2) {
   const char* in[2] = {line1, line2};
   for (int row = 0; row < 2; ++row) {
@@ -1058,6 +1079,7 @@ uint32_t retryAt = 0;
 uint32_t backoffMs = BACKOFF_MIN_MS;
 uint16_t attempt = 0;
 
+void startAttempt(uint32_t now);
 void startAttempt(uint32_t now) {
   ++attempt;
   LOGI(TAG_WIFI_MANAGER, "connecting to \"%s\" (attempt %u)", WIFI_SSID, attempt);
@@ -1067,6 +1089,7 @@ void startAttempt(uint32_t now) {
   attemptStart = now;
 }
 
+const char* statusText(wl_status_t s);
 const char* statusText(wl_status_t s) {
   switch (s) {
     case WL_NO_SSID_AVAIL: return "SSID not found";
@@ -1079,6 +1102,7 @@ const char* statusText(wl_status_t s) {
 
 }  // namespace
 
+void begin();
 void begin() {
   char host[24];
   snprintf(host, sizeof host, "enose-%06llx", ESP.getEfuseMac() & 0xFFFFFFULL);
@@ -1090,6 +1114,7 @@ void begin() {
   startAttempt(millis());
 }
 
+void tick(uint32_t now);
 void tick(uint32_t now) {
   const wl_status_t s = WiFi.status();
   switch (st) {
@@ -1124,6 +1149,7 @@ void tick(uint32_t now) {
 State state() { return st; }
 bool connected() { return st == State::Connected; }
 int rssi() { return connected() ? WiFi.RSSI() : 0; }
+uint32_t retryInMs(uint32_t now);
 uint32_t retryInMs(uint32_t now) {
   return st == State::Waiting && static_cast<int32_t>(retryAt - now) > 0 ? retryAt - now : 0;
 }
@@ -1148,6 +1174,7 @@ struct __attribute__((packed)) Blob {
   uint32_t checksum;
 };
 
+uint32_t checksumOf(const Blob& b);
 uint32_t checksumOf(const Blob& b) {
   // FNV-1a over everything except the checksum field.
   const auto* p = reinterpret_cast<const uint8_t*>(&b);
@@ -1158,6 +1185,7 @@ uint32_t checksumOf(const Blob& b) {
 
 }  // namespace
 
+bool validate(uint16_t mq135_adc, uint16_t mq4_adc, const char** reason);
 bool validate(uint16_t mq135_adc, uint16_t mq4_adc, const char** reason) {
   const char* r = nullptr;
   if (mq135_adc < BASELINE_MIN_ADC) r = "MQ135 too low";
@@ -1168,6 +1196,7 @@ bool validate(uint16_t mq135_adc, uint16_t mq4_adc, const char** reason) {
   return r == nullptr;
 }
 
+bool load(Baseline& out);
 bool load(Baseline& out) {
   out = Baseline{};
   Preferences prefs;
@@ -1197,6 +1226,7 @@ bool load(Baseline& out) {
   return true;
 }
 
+bool save(const Baseline& in);
 bool save(const Baseline& in) {
   Blob b{};
   b.magic = MAGIC;
@@ -1217,6 +1247,7 @@ bool save(const Baseline& in) {
   return ok;
 }
 
+void clear();
 void clear() {
   Preferences prefs;
   if (prefs.begin(NS, false)) {
@@ -1299,6 +1330,7 @@ constexpr const char* TAG_PAYLOAD = "json";
 
 double round1(float v) { return round(static_cast<double>(v) * 10.0) / 10.0; }
 
+void fillReading(JsonDocument& doc, const Reading& r, uint32_t nowMs, uint32_t bootId);
 void fillReading(JsonDocument& doc, const Reading& r, uint32_t nowMs, uint32_t bootId) {
   char uid[24];
   snprintf(uid, sizeof uid, "%08lx-%lu", (unsigned long)bootId, (unsigned long)r.seq);
@@ -1322,6 +1354,7 @@ void fillReading(JsonDocument& doc, const Reading& r, uint32_t nowMs, uint32_t b
   if (r.new_batch) doc["new_batch"] = true;  // omitted (server default false) otherwise
 }
 
+Freshness parseFreshness(const char* s);
 Freshness parseFreshness(const char* s) {
   if (!s) return Freshness::Unknown;
   if (strcmp(s, "Fresh") == 0) return Freshness::Fresh;
@@ -1330,6 +1363,7 @@ Freshness parseFreshness(const char* s) {
   return Freshness::Unknown;
 }
 
+bool parseVerdict(JsonVariantConst o, Verdict& v);
 bool parseVerdict(JsonVariantConst o, Verdict& v) {
   v.freshness = parseFreshness(o["freshness"] | static_cast<const char*>(nullptr));
   if (v.freshness == Freshness::Unknown || !o["confidence"].is<float>() ||
@@ -1374,6 +1408,7 @@ size_t buildBody(const Reading* items, size_t n, bool batch, uint32_t nowMs, uin
   return pos;
 }
 
+bool parseResponse(const char* json, UploadResult& res);
 bool parseResponse(const char* json, UploadResult& res) {
   JsonDocument doc;
   const DeserializationError err = deserializeJson(doc, json);
@@ -1427,6 +1462,7 @@ WiFiClient* client = nullptr;  // WiFiClientSecure when API_BASE_URL is https://
 HTTPClient http;
 
 // FastAPI errors: {"detail": "text"} or {"detail": [{"loc": [...], "msg": "..."}]}
+void logErrorDetail(int code, const String& reply);
 void logErrorDetail(int code, const String& reply) {
   JsonDocument doc;
   if (deserializeJson(doc, reply)) {
@@ -1447,6 +1483,7 @@ void logErrorDetail(int code, const String& reply) {
   }
 }
 
+void logTlsError();
 void logTlsError() {
   if (!kUseTls) return;
   char buf[96];
@@ -1454,6 +1491,7 @@ void logTlsError() {
   if (e != 0) LOGW(TAG_API_CLIENT, "TLS error %d: %s", e, buf);
 }
 
+UploadResult doPost(const Reading* items, size_t n, bool includesNewest);
 UploadResult doPost(const Reading* items, size_t n, bool includesNewest) {
   UploadResult res{};
   res.status = NetStatus::Unreachable;
@@ -1535,6 +1573,7 @@ UploadResult doPost(const Reading* items, size_t n, bool includesNewest) {
   return res;
 }
 
+void netTask(void*);
 void netTask(void*) {
   esp_task_wdt_add(nullptr);
   for (;;) {
@@ -1549,6 +1588,7 @@ void netTask(void*) {
 
 }  // namespace
 
+bool begin(uint32_t id);
 bool begin(uint32_t id) {
   bootId = id;
   if (kUseTls) {
@@ -1585,6 +1625,7 @@ bool begin(uint32_t id) {
   return true;
 }
 
+bool submit(const Reading* readings, size_t count, bool includesNewest);
 bool submit(const Reading* readings, size_t count, bool includesNewest) {
   if (inFlight || requestQ == nullptr || count == 0 || count > BATCH_MAX) return false;
   memcpy(request.items, readings, count * sizeof(Reading));
@@ -1599,6 +1640,7 @@ bool submit(const Reading* readings, size_t count, bool includesNewest) {
   return true;
 }
 
+bool poll(UploadResult& out);
 bool poll(UploadResult& out) {
   if (resultQ == nullptr || xQueueReceive(resultQ, &out, 0) != pdTRUE) return false;
   inFlight = false;
@@ -1627,6 +1669,7 @@ bool lastProblem = false;
 // Top-right status glyph shown on every screen:
 //   *  online, last upload OK     ~  WiFi connecting / waiting
 //   x  no WiFi                    !  server-side problem
+char glyph(const Model& m);
 char glyph(const Model& m) {
   if (m.wifi != wifi_mgr::State::Connected) return m.wifi == wifi_mgr::State::Connecting ? '~' : 'x';
   switch (m.net) {
@@ -1636,6 +1679,7 @@ char glyph(const Model& m) {
   }
 }
 
+void withGlyph(char* line, size_t cap, char g);
 void withGlyph(char* line, size_t cap, char g) {
   // Pad to 15 then put the glyph in column 16.
   size_t n = strnlen(line, cap);
@@ -1646,12 +1690,14 @@ void withGlyph(char* line, size_t cap, char g) {
   }
 }
 
+bool hasProblem(const Model& m);
 bool hasProblem(const Model& m) {
   return m.wifi != wifi_mgr::State::Connected || !m.haveClimate ||
          (m.net != NetStatus::Ok && m.net != NetStatus::Idle);
 }
 
 // Writes `text` right-aligned into columns ..16 of `line` (padding as needed).
+void rightAlign(char* line, size_t cap, const char* text);
 void rightAlign(char* line, size_t cap, const char* text) {
   const size_t tl = strlen(text);
   if (tl > display::COLS || display::COLS >= cap) return;
@@ -1661,6 +1707,7 @@ void rightAlign(char* line, size_t cap, const char* text) {
   line[display::COLS] = '\0';
 }
 
+void statusLines(const Model& m, char* l1, char* l2, size_t cap);
 void statusLines(const Model& m, char* l1, char* l2, size_t cap) {
   // Line 1: link state (left) + offline-queue length "Q:37" (right, when non-zero).
   if (m.wifi == wifi_mgr::State::Connected) {
@@ -1700,6 +1747,7 @@ void statusLines(const Model& m, char* l1, char* l2, size_t cap) {
   }
 }
 
+void runningPage(const Model& m, Page p, char* l1, char* l2, size_t cap);
 void runningPage(const Model& m, Page p, char* l1, char* l2, size_t cap) {
   switch (p) {
     case PAGE_VERDICT:
@@ -1739,11 +1787,13 @@ void runningPage(const Model& m, Page p, char* l1, char* l2, size_t cap) {
 
 }  // namespace
 
+void nextPage();
 void nextPage() {
   ++slot;
   pageSince = millis();
 }
 
+void render(const Model& m);
 void render(const Model& m) {
   constexpr size_t CAP = 40;  // generous: display::show() truncates to 16
   char l1[CAP] = "";
@@ -1895,10 +1945,12 @@ uint32_t lastRender = 0;
 uint32_t lastHeartbeat = 0;
 
 bool due(uint32_t now, uint32_t at) { return static_cast<int32_t>(now - at) >= 0; }
+uint32_t secondsLeft(uint32_t now, uint32_t until);
 uint32_t secondsLeft(uint32_t now, uint32_t until) {
   return due(now, until) ? 0 : (until - now + 999) / 1000;
 }
 
+const char* resetReasonName(esp_reset_reason_t r);
 const char* resetReasonName(esp_reset_reason_t r) {
   switch (r) {
     case ESP_RST_POWERON: return "power-on";
@@ -1914,6 +1966,7 @@ const char* resetReasonName(esp_reset_reason_t r) {
   }
 }
 
+void clearVerdict();
 void clearVerdict() {
   haveVerdict = false;
   verdict = Verdict{};
@@ -1921,6 +1974,7 @@ void clearVerdict() {
   buzzer::setAlarm(false);
 }
 
+void enter(AppState s, uint32_t now);
 void enter(AppState s, uint32_t now) {
   state = s;
   stateSince = now;
@@ -1950,6 +2004,7 @@ void enter(AppState s, uint32_t now) {
   }
 }
 
+void applyVerdict(const Verdict& v, uint32_t now);
 void applyVerdict(const Verdict& v, uint32_t now) {
   const Freshness prev = haveVerdict ? verdict.freshness : Freshness::Unknown;
   verdict = v;
@@ -1965,6 +2020,7 @@ void applyVerdict(const Verdict& v, uint32_t now) {
   }
 }
 
+void backOff(uint32_t now);
 void backOff(uint32_t now) {
   if (failures < 2) return;  // first failure: just retry on the next pass
   const uint8_t shift = min<uint16_t>(failures - 1, 8);
@@ -1975,6 +2031,7 @@ void backOff(uint32_t now) {
        (unsigned long)(wait / 1000), (unsigned)queue.size());
 }
 
+void handleUploadResult(uint32_t now);
 void handleUploadResult(uint32_t now) {
   UploadResult r;
   if (!api::poll(r)) return;
@@ -2032,6 +2089,7 @@ void handleUploadResult(uint32_t now) {
 }
 
 // Closes one measurement window every SEND_INTERVAL_MS and queues it.
+void measure(uint32_t now);
 void measure(uint32_t now) {
   if (!due(now, nextMeasureAt)) return;
   nextMeasureAt += SEND_INTERVAL_MS;
@@ -2072,6 +2130,7 @@ void measure(uint32_t now) {
 }
 
 // Sends the oldest queued readings whenever the link allows it.
+void upload(uint32_t now);
 void upload(uint32_t now) {
   const bool online = wifi_mgr::connected();
   if (online && !wasWifiConnected && holdActive && !authBlocked) {
@@ -2097,6 +2156,7 @@ void upload(uint32_t now) {
 
 // New fruit went into the chamber: the server restarts smoothing / trends and
 // closes the old fruit's alerts from the next reading on.
+void markNewBatch(uint32_t now);
 void markNewBatch(uint32_t now) {
   newBatchPending = true;
   verdictFloorSeq = nextSeq;  // ignore verdicts of readings measured before now
@@ -2108,6 +2168,7 @@ void markNewBatch(uint32_t now) {
   LOGI(TAG_MAIN, "new batch marked: next reading carries new_batch=true");
 }
 
+void handleButton(uint32_t now);
 void handleButton(uint32_t now) {
   if (newBatchBanner && due(now, newBatchBannerUntil)) newBatchBanner = false;
   if (bootButton.takeDoublePress()) markNewBatch(now);
@@ -2157,6 +2218,7 @@ void handleButton(uint32_t now) {
   }
 }
 
+void tickState(uint32_t now);
 void tickState(uint32_t now) {
   const uint32_t inState = now - stateSince;
   switch (state) {
@@ -2200,6 +2262,7 @@ void tickState(uint32_t now) {
   }
 }
 
+void render(uint32_t now);
 void render(uint32_t now) {
   ui::Model m;
   m.screen = state;
@@ -2236,6 +2299,7 @@ void render(uint32_t now) {
   ui::render(m);
 }
 
+void initWatchdog();
 void initWatchdog() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   esp_task_wdt_config_t cfg = {};
@@ -2251,6 +2315,7 @@ void initWatchdog() {
 
 }  // namespace
 
+void setup();
 void setup() {
   Serial.begin(115200);
   const esp_reset_reason_t reason = esp_reset_reason();
@@ -2281,6 +2346,7 @@ void setup() {
   render(now);
 }
 
+void loop();
 void loop() {
   const uint32_t now = millis();
   esp_task_wdt_reset();
