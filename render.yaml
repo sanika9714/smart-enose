@@ -1,0 +1,74 @@
+# Render Blueprint: managed Postgres + API (Docker) + dashboard (static site).
+# Dashboard -> New -> Blueprint -> pick this repo. Render asks for the values
+# marked `sync: false` while creating the services. See docs/deployment.md.
+
+databases:
+  - name: enose-db
+    databaseName: enose
+    user: enose
+    plan: free              # free databases expire after 30 days; use basic-256mb or higher to keep data
+    postgresMajorVersion: "17"
+    ipAllowList: []         # only Render services can connect
+
+services:
+  - type: web
+    name: enose-api
+    runtime: docker
+    plan: free              # free instances sleep after 15 min idle; use starter for a 24/7 device
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: enose-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false         # the dashboard's URL, e.g. https://enose-dashboard.onrender.com
+      - key: ACCESS_TOKEN_MINUTES
+        value: "720"
+      - key: TRUSTED_PROXY_HOPS   # Render's proxy appends the real client IP to X-Forwarded-For
+        value: "1"
+      - key: FIRST_ADMIN_EMAIL
+        sync: false         # optional; remove both FIRST_ADMIN_* after the first login
+      - key: FIRST_ADMIN_PASSWORD
+        sync: false
+
+  - type: web
+    name: enose-dashboard
+    runtime: static
+    # No rootDir: the dashboard is an npm workspace that needs the root
+    # package-lock.json and packages/shared.
+    buildCommand: npm ci && npm run build -w frontend
+    staticPublishPath: ./frontend/dist
+    buildFilter:
+      paths:
+        - frontend/**
+        - packages/**
+        - package.json
+        - package-lock.json
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    envVars:
+      - key: VITE_API_URL
+        sync: false         # the API's URL without /api/v1, e.g. https://enose-api.onrender.com
+      - key: NODE_VERSION
+        value: "22"

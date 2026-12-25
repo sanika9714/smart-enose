@@ -1,0 +1,23 @@
+# Keep the image small and free of local state and secrets.
+.venv/
+venv/
+get-pip.py
+**/__pycache__/
+**/*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/
+training/data/
+exports/
+*.db
+*.db-journal
+*.sqlite3
+*.log
+.env
+.env.*
+!.env.example
+Dockerfile
+.dockerignore
