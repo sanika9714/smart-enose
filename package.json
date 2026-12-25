@@ -1,0 +1,19 @@
+{
+  "name": "smart-enose",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "frontend",
+    "mobile"
+  ],
+  "scripts": {
+    "web": "npm run dev -w frontend",
+    "web:build": "npm run build -w frontend",
+    "mobile": "npm run start -w mobile",
+    "typecheck": "npm run typecheck -w @enose/shared && npm run typecheck -w frontend && npm run typecheck -w mobile"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

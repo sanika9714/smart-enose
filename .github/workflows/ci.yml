@@ -1,0 +1,171 @@
+name: CI
+
+on:
+  push:
+    branches: [main, rebuild]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The model scores one reading at a time; OpenMP threads only slow that down.
+  OMP_NUM_THREADS: "1"
+
+jobs:
+  backend:
+    name: Backend (lint + tests on SQLite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: true
+          cache-dependency-glob: backend/requirements-dev.txt
+      - name: Install dependencies
+        run: uv pip install -r requirements-dev.txt
+      - name: Lockfile matches pyproject.toml
+        run: |
+          # Existing pins are kept as preferences, so this only fails if
+          # pyproject.toml changed without re-running `uv pip compile`.
+          cp requirements.txt /tmp/requirements.txt
+          uv pip compile pyproject.toml --universal --python-version 3.13 -q -o /tmp/requirements.txt
+          diff <(grep -v '^#' requirements.txt) <(grep -v '^#' /tmp/requirements.txt)
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: Tests (SQLite)
+        run: pytest
+
+  backend-postgres:
+    name: Backend (migrations + tests on Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: enose
+          POSTGRES_PASSWORD: enose
+          POSTGRES_DB: enose
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U enose -d enose"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://enose:enose@localhost:5432/enose
+      PGPASSWORD: enose
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: true
+          cache-dependency-glob: backend/requirements-dev.txt
+      - name: Install dependencies
+        run: uv pip install -r requirements-dev.txt
+      - name: Apply migrations
+        run: alembic upgrade head
+      - name: Models match migrations
+        run: alembic check
+      - name: Downgrade and upgrade again
+        run: alembic downgrade base && alembic upgrade head
+      - name: Create test database
+        run: psql -h localhost -U enose -d enose -c "CREATE DATABASE enose_test"
+      - name: Tests (Postgres)
+        env:
+          TEST_DATABASE_URL: postgresql://enose:enose@localhost:5432/enose_test
+        run: pytest
+
+  backend-docker:
+    name: Backend image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  frontend:
+    name: Web dashboard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # npm workspaces (packages/*, frontend, mobile): install once at the root.
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint -w frontend --if-present
+      - name: Typecheck shared package
+        run: npm run typecheck -w @enose/shared --if-present
+      - name: Typecheck dashboard
+        run: npm run typecheck -w frontend --if-present
+      - name: Typecheck mobile app
+        if: hashFiles('mobile/package.json') != ''
+        run: npm run typecheck -w mobile --if-present
+      - name: Unit tests
+        run: npm run test -w frontend --if-present -- --run
+      - name: Build
+        run: npm run build -w frontend
+        env:
+          VITE_API_URL: https://api.example.invalid
+      - name: Bundle mobile app (Android)
+        if: hashFiles('mobile/package.json') != ''
+        working-directory: mobile
+        run: npx expo export --platform android --output-dir /tmp/expo-export
+
+  firmware:
+    name: ESP32 firmware
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+      - name: Install PlatformIO
+        run: pip install platformio
+      - name: Use the example config
+        run: cp include/config.example.h include/config.h
+      - name: Build
+        run: pio run
+      - name: Arduino sketch is up to date
+        run: python3 tools/make_ino.py && git diff --exit-code -- arduino/
+      - name: Build the Arduino sketch
+        run: |
+          cp include/config.example.h arduino/SmartENose/config.h
+          PLATFORMIO_SRC_DIR=arduino/SmartENose pio run
